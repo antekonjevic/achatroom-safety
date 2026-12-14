@@ -1,0 +1,12 @@
+.DS_Store
+.env
+# Built binaries
+/report
+/inbox
+/banlist
+# Never commit the moderation team's keys, their records or opened reports
+*.key
+*.p8
+banned.txt
+*.sealed
+/reports/

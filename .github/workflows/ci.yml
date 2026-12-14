@@ -1,0 +1,37 @@
+name: CI
+# Pushes to main and every pull request. A pull request's branch is not also run as a
+# push, so each change is tested once.
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    name: Report service and tools
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go test -race ./...
+  image:
+    name: Report image is reproducible
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build twice from scratch; the digests must match
+        run: |
+          for i in 1 2; do
+            docker buildx build --no-cache --platform linux/amd64 --provenance=false \
+              --output "type=oci,dest=/tmp/image$i.tar,rewrite-timestamp=true" .
+            tar -xOf "/tmp/image$i.tar" index.json | jq -r '.manifests[0].digest' > "/tmp/digest$i"
+          done
+          cat /tmp/digest1 /tmp/digest2
+          cmp /tmp/digest1 /tmp/digest2

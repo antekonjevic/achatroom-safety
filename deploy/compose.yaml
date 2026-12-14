@@ -1,0 +1,35 @@
+# The report service, set up by hand: copy to /etc/achatroom-report/compose.yaml, put the
+# settings in /etc/achatroom-report/.env (deploy/env.example), then
+#   docker compose up -d
+# scripts/install.sh writes the same file. See docs/deploy.md.
+name: achatroom-report
+services:
+  report:
+    image: ${REPORT_IMAGE:?set REPORT_IMAGE in .env}
+    container_name: report
+    restart: unless-stopped
+    # The host's network, not Docker's port publishing: through Docker's proxy, every
+    # IPv6 sender would arrive from one address and share one per-address limit. The
+    # host must let unprivileged programs bind 443 (docs/deploy.md, "By hand").
+    network_mode: host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    memswap_limit: 512m # equal to mem_limit: the container gets no swap
+    ulimits:
+      core: 0 # a report is in memory, unsealed, before it is sealed
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+    volumes:
+      - /var/lib/achatroom-report:/var/lib/achatroom-report # sealed reports, certificate
+      - /etc/achatroom-report/public:/etc/achatroom-report/public:ro # the signed ban list
+    environment:
+      REPORT_DOMAIN: ${REPORT_DOMAIN:?set REPORT_DOMAIN in .env}
+      REPORT_ACME_EMAIL: ${REPORT_ACME_EMAIL:-}
+      REPORT_PUBLIC_KEY: ${REPORT_PUBLIC_KEY:?set REPORT_PUBLIC_KEY in .env}
+      REPORT_PER_ADDRESS: ${REPORT_PER_ADDRESS:-10}
+      REPORT_HEALTH_LISTEN: "127.0.0.1:8082" # this host only
+      REPORT_BANLIST_FILE: /etc/achatroom-report/public/banlist.json

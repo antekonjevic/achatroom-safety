@@ -1,0 +1,12 @@
+{
+  "comment": "Ban list test vector (achatroom-safety internal/banlist). file opens with public_key; it does not open with other_public_key; tampered_file does not open.",
+  "public_key": "IVL40Zt5HSRFMkLhXy6rbLfP+ntqXtMAl5YOBpiB2xI=",
+  "other_public_key": "Ivwpd5Lwtv/Av8/bftsMCqFOAlo2XsDjQuhuOCnLdLY=",
+  "file": "{\n  \"payload\": \"eyJ2ZXJzaW9uIjoxLCJpc3N1ZWQiOjE3NjU0NTQ0MDAsImtleXMiOlsiRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRT0iLCJxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFvPSJdfQ==\",\n  \"signature\": \"oYjd+7EJw3N49f5cXOw2sOVR7neBKbMAlmjTWNKmi82bCZpFZHoc6rxunuBXbqKfsznnFVP6ep4vxdFKYincCQ==\"\n}\n",
+  "issued": 1765454400,
+  "keys": [
+    "ERERERERERERERERERERERERERERERERERERERERERE=",
+    "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo="
+  ],
+  "tampered_file": "{\"payload\":\"eyJ2ZXJzaW9uIjoxLCJpc3N1ZWQiOjE3NjU0NTQ0MDEsImtleXMiOlsiRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRT0iLCJxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFvPSJdfQ==\",\"signature\":\"oYjd+7EJw3N49f5cXOw2sOVR7neBKbMAlmjTWNKmi82bCZpFZHoc6rxunuBXbqKfsznnFVP6ep4vxdFKYincCQ==\"}"
+}
