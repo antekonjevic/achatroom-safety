@@ -47,7 +47,8 @@ The script, in order:
 2. turns swap and core dumps off, makes room in the kernel's connection table ("The
    connection table" below), lets unprivileged programs bind port 443, and turns
    automatic security updates on, with a reboot at 04:00 server time when an update
-   needs one (`--reboot-time`, `--no-auto-reboot`);
+   needs one (`--reboot-time`, `--no-auto-reboot`), and turns SSH password logins off
+   ("SSH logins" below);
 3. installs Docker from Docker's package repository, if it is missing;
 4. resolves the release tag to its image digest, prints it, and pins it: compare it with
    the digest in the release's summary;
@@ -147,6 +148,14 @@ journalctl -k | grep 'table full'          # each time the kernel dropped connec
 To undo it, delete `/etc/modules-load.d/achatroom-conntrack.conf` and
 `/etc/sysctl.d/99-achatroom-conntrack.conf`, then reboot.
 
+### SSH logins
+
+The script turns password logins over SSH off, so that only keys are accepted; sessions
+that are open stay open. If an account has a password and no key, it changes nothing and
+names the account, because that account could no longer log in. To allow passwords again,
+delete `/etc/ssh/sshd_config.d/10-achatroom-no-passwords.conf` and run
+`systemctl reload ssh`; the next run of the script turns them off again.
+
 ## Limits
 
 | Limit | Default | When it is reached |
@@ -208,6 +217,10 @@ echo 'net.ipv4.ip_unprivileged_port_start=443' > /etc/sysctl.d/99-achatroom-repo
 echo nf_conntrack > /etc/modules-load.d/achatroom-conntrack.conf
 printf 'net.netfilter.nf_conntrack_buckets=65536\nnet.netfilter.nf_conntrack_max=65536\nnet.netfilter.nf_conntrack_tcp_timeout_time_wait=30\n' > /etc/sysctl.d/99-achatroom-conntrack.conf
 modprobe nf_conntrack && sysctl --system
+
+# SSH with keys only. First check that you can log in with a key.
+printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' > /etc/ssh/sshd_config.d/10-achatroom-no-passwords.conf
+sshd -t && systemctl reload ssh
 
 # Security updates every day, a reboot at 04:00 when one needs it.
 apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unattended-upgrades
