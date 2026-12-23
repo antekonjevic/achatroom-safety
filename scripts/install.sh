@@ -6,11 +6,11 @@
 #
 #   install.sh --domain report.example.org --version v1.2.3 --public-key <REPORT_PUBLIC_KEY>
 #
-# It prepares the host (no swap, no core dumps, automatic security updates), installs
-# Docker if it is missing, pins the release image by digest, writes the configuration
-# to /etc/achatroom-report and starts the service. It refuses to start the service while
-# DNS does not point at this server, so that Let's Encrypt is never asked for a
-# certificate it cannot issue.
+# It prepares the host (no swap, no core dumps, a larger connection table, automatic
+# security updates), installs Docker if it is missing, pins the release image by digest,
+# writes the configuration to /etc/achatroom-report and starts the service. It refuses
+# to start the service while DNS does not point at this server, so that Let's Encrypt is
+# never asked for a certificate it cannot issue.
 #
 # This is the relay's install.sh (achatroom-server) with the report service's settings.
 # The service runs on the host's network, not behind Docker's port publishing, so that
@@ -292,6 +292,31 @@ EOF
 *    hard core 0
 root hard core 0
 EOF
+
+	say "Making room in the kernel's connection table"
+	# With Docker installed, the kernel tracks every connection to this server, and drops
+	# new ones while its table is full. It sizes the table by the server's memory: 7,680
+	# connections on 1 GB. A closed connection keeps its place for 120 seconds, so 64
+	# short connections a second fill that table and nobody reaches the service, however
+	# healthy it is.
+	install -d -m 0755 /etc/modules-load.d
+	cat >/etc/modules-load.d/achatroom-conntrack.conf <<'EOF'
+# Written by the A Chat Room report service's install.sh: connection tracking is loaded at boot
+# before /etc/sysctl.d/99-achatroom-conntrack.conf is applied. Without this, those
+# settings can be skipped, because they do not exist until the module is loaded.
+nf_conntrack
+EOF
+	cat >/etc/sysctl.d/99-achatroom-conntrack.conf <<'EOF'
+# Written by the A Chat Room report service's install.sh: room for 65,536 tracked connections
+# (about 16 MB when full), and a closed connection leaves after 30 seconds, not 120.
+net.netfilter.nf_conntrack_buckets=65536
+net.netfilter.nf_conntrack_max=65536
+net.netfilter.nf_conntrack_tcp_timeout_time_wait=30
+EOF
+	modprobe nf_conntrack >>"$LOG" 2>&1 ||
+		die "could not load the kernel's connection tracking (modprobe nf_conntrack); see $LOG"
+	sysctl -q -p /etc/sysctl.d/99-achatroom-conntrack.conf
+	note "65,536 connections, and a closed one leaves after 30 seconds"
 
 	say "Letting the service bind port 443"
 	# The service runs on the host's network as an unprivileged user with every

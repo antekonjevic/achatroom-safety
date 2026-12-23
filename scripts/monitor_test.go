@@ -70,6 +70,8 @@ esac
 		"HEARTBEAT_URL="+monitor.URL+"/ping/SERVER\n"+
 		"MODERATION_URL="+monitor.URL+"/ping/QUEUE\n")
 	must(t, os.MkdirAll(filepath.Join(f.dir, "data", "reports"), 0o700))
+	f.write("conntrack_count", "12\n")
+	f.write("conntrack_max", "65536\n")
 
 	f.env = append(os.Environ(),
 		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
@@ -80,6 +82,9 @@ esac
 		"MONITOR_DISK_PATHS="+filepath.Join(f.dir, "data"),
 		"MONITOR_DISK_LIMIT=100",
 		"MONITOR_REBOOT_FILE="+filepath.Join(f.dir, "reboot-required"),
+		// Stand-ins for the kernel's files, so that no test reads this machine's own.
+		"MONITOR_CONNTRACK_COUNT="+filepath.Join(f.dir, "conntrack_count"),
+		"MONITOR_CONNTRACK_MAX="+filepath.Join(f.dir, "conntrack_max"),
 	)
 	return f
 }
@@ -207,6 +212,40 @@ func TestCounterThresholds(t *testing.T) {
 			}
 			if tc.want != "" && !strings.Contains(server, tc.want) {
 				t.Errorf("got %q, want it to contain %q", server, tc.want)
+			}
+		})
+	}
+}
+
+func TestConnectionTable(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		count, max string // "" = the file is missing
+		want       string // "" = ok
+	}{
+		{"just below 80 %", "6143", "7680", ""},
+		{"exactly 80 %", "6144", "7680", "connection table at 80 % of 7680"},
+		{"full", "65536", "65536", "connection table at 100 % of 65536"},
+		{"a host that tracks no connections", "", "", ""},
+		{"only one of the two files", "6144", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.logs(line(1, 0, 0, 0, 1, 100))
+			for name, content := range map[string]string{"conntrack_count": tc.count, "conntrack_max": tc.max} {
+				if content == "" {
+					must(t, os.Remove(filepath.Join(f.dir, name)))
+				} else {
+					f.write(name, content+"\n")
+				}
+			}
+			out, _ := f.run("--check")
+			out = strings.SplitN(out, "\n", 2)[0] // the server's line
+			if tc.want == "" && out != "report server: ok" {
+				t.Errorf("got %q, want ok", out)
+			}
+			if tc.want != "" && !strings.Contains(out, tc.want) {
+				t.Errorf("got %q, want it to contain %q", out, tc.want)
 			}
 		})
 	}

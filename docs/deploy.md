@@ -44,7 +44,8 @@ bash install.sh --domain achatroom-report.interesting-projects.com --version vX.
 The script, in order:
 
 1. checks that the host name resolves to this server, and changes nothing if it does not;
-2. turns swap and core dumps off, lets unprivileged programs bind port 443, and turns
+2. turns swap and core dumps off, makes room in the kernel's connection table ("The
+   connection table" below), lets unprivileged programs bind port 443, and turns
    automatic security updates on, with a reboot at 04:00 server time when an update
    needs one (`--reboot-time`, `--no-auto-reboot`);
 3. installs Docker from Docker's package repository, if it is missing;
@@ -103,6 +104,7 @@ the alarm when the pings fail or stop. Two URLs:
   - the store is under 80 % of its limits;
   - in the last hour, no report was refused for the whole service or for a full store,
     and fewer than 20 were refused for one sender;
+  - the kernel's connection table is under 80 % of its size;
   - disks are under 80 %, and no security update has waited more than 26 hours for its
     reboot.
 - **`--moderation-url`**, optional: reports waiting. It fails when a report has waited 20
@@ -123,6 +125,27 @@ It is installed as `/usr/local/sbin/achatroom-report-monitor` with the systemd t
 `achatroom-report-monitor.timer`. `achatroom-report-monitor --check` prints what it would
 report without sending it; `journalctl -u achatroom-report-monitor` shows each run;
 `--no-heartbeat` removes it.
+
+### The connection table
+
+With Docker installed, the kernel tracks every connection to the server, and drops new
+ones while its table is full. The service sees none of this: it stays healthy, `/health`
+answers `ok`, and nobody can connect. The kernel sizes the table by the server's memory,
+7,680 connections on 1 GB, and a closed connection keeps its place for 120 seconds, so
+about 64 short connections a second are enough to fill it.
+
+The script sets the table to 65,536 connections, which uses about 16 MB when full, and
+lets a closed connection leave after 30 seconds. It also has the connection-tracking
+module loaded at boot, before the settings are applied; otherwise a restart can skip
+them. To check, also after a reboot:
+
+```sh
+sysctl net.netfilter.nf_conntrack_max      # 65536
+journalctl -k | grep 'table full'          # each time the kernel dropped connections
+```
+
+To undo it, delete `/etc/modules-load.d/achatroom-conntrack.conf` and
+`/etc/sysctl.d/99-achatroom-conntrack.conf`, then reboot.
 
 ## Limits
 
@@ -179,7 +202,12 @@ printf '*    hard core 0\nroot hard core 0\n' > /etc/security/limits.d/99-achatr
 
 # The service binds 443 on the host's network as an unprivileged user.
 echo 'net.ipv4.ip_unprivileged_port_start=443' > /etc/sysctl.d/99-achatroom-report-port.conf
-sysctl --system
+
+# Room in the kernel's connection table ("The connection table" above). The first file
+# loads the module at boot, before the settings in the second are applied.
+echo nf_conntrack > /etc/modules-load.d/achatroom-conntrack.conf
+printf 'net.netfilter.nf_conntrack_buckets=65536\nnet.netfilter.nf_conntrack_max=65536\nnet.netfilter.nf_conntrack_tcp_timeout_time_wait=30\n' > /etc/sysctl.d/99-achatroom-conntrack.conf
+modprobe nf_conntrack && sysctl --system
 
 # Security updates every day, a reboot at 04:00 when one needs it.
 apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unattended-upgrades
